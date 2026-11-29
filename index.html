@@ -644,11 +644,12 @@
     .app-shell.home-mode .sidebar, .app-shell.home-mode .topbar, .app-shell.home-mode .progress-wrap, .app-shell.home-mode .footer-bar { display: none; }
     .app-shell.home-mode .main { min-height: 100vh; padding: 0; }
     .home-view {
-      min-height: 100vh;
-      min-height: 100svh;
+      /* 封面比视口略高一点：照片更有气势，内容仍垂直居中（字号不做任何改动） */
+      min-height: 108vh;
+      min-height: 108svh;
       display: grid;
       place-items: center;
-      padding: clamp(40px, 7vh, 84px) clamp(20px, 4vw, 48px);
+      padding: clamp(40px, 7vh, 84px) clamp(20px, 3vw, 40px);
       position: relative;
       overflow: hidden;
       isolation: isolate;
