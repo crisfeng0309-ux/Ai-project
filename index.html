@@ -4118,7 +4118,23 @@
     }
     function showView(name) {
       if (!canOpenView(name)) { toast('请先完成当前步骤，再进入下一步'); return; }
-      views.forEach(v => document.getElementById(v + '-view').classList.toggle('active', v === name));
+      // 先切 shell 模式：首页与历史页的容器样式依赖 home-mode，
+      // 顺序反了会出现「section 已激活、内层还藏着」的整屏空白。
+      const shell = document.querySelector('.app-shell');
+      if (shell) shell.classList.toggle('home-mode', name === 'home' || name === 'history');
+      let activated = false;
+      views.forEach(v => {
+        const el = document.getElementById(v + '-view');
+        if (!el) return;                       // 少一个视图不该把整页切成白屏
+        const on = v === name;
+        el.classList.toggle('active', on);
+        if (on) activated = true;
+      });
+      if (!activated) {
+        document.getElementById('home-view')?.classList.add('active');
+        console.warn('[adlab] 未知视图，已回退首页：' + name);
+        return;
+      }
       document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === name));
       document.querySelectorAll('.step').forEach(step => { step.classList.toggle('current', step.dataset.step === name); step.classList.toggle('done', views.indexOf(step.dataset.step) < views.indexOf(name)); });
       document.querySelector('.app-shell').classList.toggle('home-mode', name === 'home' || name === 'history');
@@ -4395,6 +4411,17 @@
     ensureDemoProject();
     initHomeSlideshow();
     window.addEventListener('popstate', restoreFromUrl);
+    // 兜底：脚本里任何未捕获错误都显示出来，避免「整页空白又无从排查」
+    window.addEventListener('error', event => {
+      try {
+        if (document.getElementById('adlabErrorTip')) return;
+        const tip = document.createElement('div');
+        tip.id = 'adlabErrorTip';
+        tip.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:99999;max-width:60vw;padding:10px 14px;border-radius:10px;background:#7f1d1d;color:#fff;font:12px/1.6 system-ui;box-shadow:0 10px 30px rgba(0,0,0,.35)';
+        tip.textContent = '页面出错：' + (event.message || '未知错误');
+        document.body.appendChild(tip);
+      } catch {}
+    });
     restoreFromUrl();
   </script>
 </body>
