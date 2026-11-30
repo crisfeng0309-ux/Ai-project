@@ -1438,7 +1438,7 @@
     const dataCurrencySymbols = {
       CNY: '¥', USD: '$', CAD: 'C$', MXN: 'MX$', BRL: 'R$', AUD: 'A$',
       EUR: '€', GBP: '£', RUB: '₽', SAR: 'ر.س', AED: 'د.إ',
-      JPY: '¥', KRW: '₩', VND: '₫', THB: '฿', IDR: 'Rp', MYR: 'RM', SGD: 'S$',
+      JPY: 'JP¥', KRW: '₩', VND: '₫', THB: '฿', IDR: 'Rp', MYR: 'RM', SGD: 'S$',
       PHP: '₱', KHR: '៛', LAK: '₭', MMK: 'K'
     };
     const dataCurrencyLabels = {
@@ -1496,7 +1496,7 @@
       PHP: 8.1, KHR: 580, LAK: 3200, MMK: 470
     };
     // 这些货币日常不带小数位，显示 ¥147,000 而不是 ¥147,000.00
-    const dataZeroDecimalCurrencies = new Set(['JPY', 'KRW', 'VND', 'IDR', 'KHR', 'LAK', 'MMK']);
+    const dataZeroDecimalCurrencies = new Set(['JPY', 'KRW', 'VND', 'IDR', 'KHR', 'LAK', 'MMK', 'THB']);   // 与 market 规格一致：这些货币不写小数
     // 广告花费币种：默认人民币（国内卖家习惯用人民币看花费）。
     function dataSpendCurrency(context = projectState.dataAnalysis?.context || {}) {
       const explicit = String(context.spendCurrency || '').trim().toUpperCase();
@@ -1565,13 +1565,13 @@
       context.market = projectState.market || context.market || '';
       return context;
     }
-    function dataRowsTable(rows) {
+    function dataRowsTable(rows, spendCurrency = dataSpendCurrency(projectState.dataAnalysis?.context || {})) {
       const columns = ['adName', 'impressions', 'clicks', 'spend', 'purchases', 'revenue'];
       const cell = (row, column) => {
         const value = row[column];
         if (value === null || value === undefined) return '—';
         if (column === 'revenue') return formatRevenue(value);
-        if (column === 'spend') return formatDataMetric(value, 'money');
+        if (column === 'spend') return formatMoney(value, spendCurrency, '—');
         return value;
       };
       return `<div class="data-summary-table"><table class="data-table"><thead><tr>${columns.map(column => `<th>${dataFieldLabels[column] || column}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(column => `<td>${escapeDataHtml(cell(row, column))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -1600,12 +1600,12 @@
       // 每张卡片的备注都用一句人话解释这个数在说什么，而不是只摆一个数字
       const cards = [
         [formatDataMetric(total.ctr, 'percent'), '点击率 CTR', pending(total.ctr) ? '缺少展示或点击次数' : `100 次展示 ≈ ${(Number(total.ctr) * 100).toFixed(1)} 次点击`],
-        [formatMoney(total.cpc, spendCurrency), '单次点击成本 CPC', pending(total.cpc) ? '缺少花费或点击次数' : `每获得一次点击花 ${spendSymbol}${Number(total.cpc).toFixed(2)}`],
+        [formatMoney(total.cpc, spendCurrency), '单次点击成本 CPC', pending(total.cpc) ? '缺少花费或点击次数' : `每获得一次点击花 ${formatMoney(Number(total.cpc), spendCurrency)}`],
         [formatDataMetric(total.cvr, 'percent'), '转化率 CVR', pending(total.cvr) ? '缺少点击或购买次数' : `100 次点击 ≈ ${(Number(total.cvr) * 100).toFixed(1)} 次下单`],
-        [formatMoney(total.cpa, spendCurrency), '单次购买成本 CPA', pending(total.cpa) ? '缺少花费或购买次数' : `每卖出一单，广告费花 ${spendSymbol}${Number(total.cpa).toFixed(2)}`],
+        [formatMoney(total.cpa, spendCurrency), '单次购买成本 CPA', pending(total.cpa) ? '缺少花费或购买次数' : `每卖出一单，广告费花 ${formatMoney(Number(total.cpa), spendCurrency)}`],
         [formatMoney(total.revenue, revenueCurrency, '待补充'), '销售额', pending(total.revenue) ? revenueSourceLabel('missing') : revenueSourceLabel(metrics?.revenueSource)],
-        [pending(total.roas) ? '待补充' : Number(total.roas).toFixed(2), '投入产出比 ROAS', roasNote || `每花 1 元广告费，收回 ${Number(total.roas).toFixed(2)} 元销售额`],
-        [formatMoney(total.aov, revenueCurrency, '待补充'), '平均客单价', pending(total.aov) ? '缺少销售额或购买次数' : `一单平均卖 ${revenueSymbol}${Number(total.aov).toFixed(2)}`]
+        [pending(total.roas) ? '待补充' : Number(total.roas).toFixed(2), '投入产出比 ROAS', roasNote || `每花 1 ${spendCurrency} 广告费，收回 ${Number(total.roas).toFixed(2)} ${spendCurrency} 的销售额`],
+        [formatMoney(total.aov, revenueCurrency, '待补充'), '平均客单价', pending(total.aov) ? '缺少销售额或购买次数' : `一单平均卖 ${formatMoney(Number(total.aov), revenueCurrency)}`]
       ];
       const note = mismatched && canConvert
         ? `<div class="data-hint" style="margin-top:10px"><span class="data-fx-badge">参考汇率</span>广告花费 ${spendCurrency}、销售额 ${revenueCurrency}，1 ${spendCurrency} ≈ ${Number(factor).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${revenueCurrency}（静态汇率，非实时）。</div>`
@@ -1864,6 +1864,8 @@
       const cvr = total.cvr === null || total.cvr === undefined ? null : Number(total.cvr);
       const roas = total.roas === null || total.roas === undefined ? null : Number(total.roas);
       const pct = value => `${(value * 100).toFixed(2)}%`;
+      const spendCur = metrics?.spendCurrency || 'CNY';
+      const money = value => formatMoney(Number(value), spendCur);
       const showCtr = ctr === null ? '无法计算' : pct(ctr);
       const showCvr = cvr === null ? '无法计算' : pct(cvr);
       const cheapest = [...byAd].sort((a, b) => a.cpa - b.cpa)[0];
@@ -1882,14 +1884,14 @@
         return { warn: false, title: `点击率 ${showCtr} 还行，转化率只有 ${showCvr}`, detail: `人点进来了却没买，问题多半出在点击之后（经验参考：转化率 2% 以上算正常）。`, todos: ['用手机走一遍下单流程，看加载速度和卡在哪一步', '把价格、运费、退换说明放到首屏就能看到的位置', '把表现最好那支广告的落地页文案套到其他版本上对比'] };
       }
       if (roas !== null && roas < 2) {
-        return { warn: false, title: `花 1 元广告费只收回 ${roas.toFixed(2)} 元`, detail: `转化率 ${showCvr} 正常，但 ROAS 只有 ${roas.toFixed(2)}——花 1 元广告费收回 ${roas.toFixed(2)} 元。是否亏钱要看保本 ROAS，取决于毛利率。`, todos: ['在补充信息里填毛利率，系统会算出保本 ROAS 作对照', '提高客单价：捆绑装、满减、加购优惠', '把预算集中到每单成本最低的版本上'] };
+        return { warn: false, title: `花 1 ${spendCur} 广告费只收回 ${roas.toFixed(2)} ${spendCur}`, detail: `转化率 ${showCvr} 正常，但 ROAS 只有 ${roas.toFixed(2)}——花 1 ${spendCur} 广告费收回 ${roas.toFixed(2)} ${spendCur}。是否亏钱要看保本 ROAS，取决于毛利率。`, todos: ['在补充信息里填毛利率，系统会算出保本 ROAS 作对照', '提高客单价：捆绑装、满减、加购优惠', '把预算集中到每单成本最低的版本上'] };
       }
       if (roas === null) {
         // 没有销售额时，说「没看到明显问题」是越界的：连赚不赚钱都算不出来。
-        const showCpa = total.cpa === null || total.cpa === undefined ? '无法计算' : formatDataMetric(total.cpa, 'money');
+        const showCpa = total.cpa === null || total.cpa === undefined ? '无法计算' : money(total.cpa);
         return { warn: false, title: `点击率 ${showCtr}、转化率 ${showCvr}，但缺销售额，判断不了是否赚钱`, detail: `每单广告费约 ${showCpa}，点击和转化这两环是通的；但这份表里没有销售额，ROAS 和客单价都算不出来，所以不能说「表现没问题」。`, todos: ['补上「销售额」这一列，或在「平均成交单价」里填一个数让系统估算', '补上之前，先只看点击率、转化率和每单成本这三项', '拿到销售额后再决定要不要加预算'] };
       }
-      const gap = cheapest && priciest && cheapest.cpa > 0 ? `成本最低的「${cheapest.adName}」每单 ${formatDataMetric(cheapest.cpa, 'money')}，最高的是「${priciest.adName}」${formatDataMetric(priciest.cpa, 'money')}，相差 ${(priciest.cpa / cheapest.cpa).toFixed(1)} 倍。` : '';
+      const gap = cheapest && priciest && cheapest.cpa > 0 ? `成本最低的「${cheapest.adName}」每单 ${money(cheapest.cpa)}，最高的是「${priciest.adName}」${money(priciest.cpa)}，相差 ${(priciest.cpa / cheapest.cpa).toFixed(1)} 倍。` : '';
       return { warn: false, title: `点击率 ${showCtr}、转化率 ${showCvr}，没看到明显问题`, detail: `点击率 ${showCtr}、转化率 ${showCvr}${roas === null ? '、ROAS 待补充' : `、ROAS ${roas.toFixed(2)}`}。${gap}`, todos: ['把预算往每单成本最低的版本倾斜，同时盯住成本有没有随预算上涨', '按这套素材的套路再做 2 个变体继续测', '其他变量先不要动，避免同时改太多说不清原因'] };
     }
     function renderPlainConclusion(metrics) {
@@ -2082,9 +2084,15 @@
       const sourceAmount = parsePrice(projectState.product?.price);
       if (!target || !sourceAmount) return { sourceCurrency: 'CNY', sourceAmount, targetCurrency: target?.code || 'CNY', targetSymbol: target?.symbol || '¥', convertedAmount: 0, displayAmount: '', exchangeRate: target?.rate || 0, available: false, rateSource: '前端配置', rateUpdatedAt: '当前配置' };
       let converted = sourceAmount * target.rate;
-      if (['VND', 'IDR', 'KHR', 'LAK', 'MMK'].includes(target.code)) converted = Math.round(converted / 1000) * 1000;
-      else converted = Math.round(converted);
-      return { sourceCurrency: 'CNY', sourceAmount, targetCurrency: target.code, targetSymbol: target.symbol, convertedAmount: converted, displayAmount: `${target.symbol}${converted.toLocaleString('en-US')}`, exchangeRate: target.rate, available: true, rateSource: '前端配置', rateUpdatedAt: '当前配置' };
+      const thousands = ['VND', 'IDR', 'KHR', 'LAK', 'MMK'].includes(target.code);
+      const noDecimals = ['JPY', 'KRW', 'VND', 'IDR', 'KHR', 'LAK', 'MMK', 'THB'].includes(target.code);
+      // 之前一律 Math.round，欧元/美元这类会被抹成整数（28.42 → 28）；千元级货币则按千进位
+      if (thousands) converted = Math.round(converted / 1000) * 1000;
+      else if (noDecimals) converted = Math.round(converted);
+      else converted = Math.round(converted * 100) / 100;
+      const displayDecimals = noDecimals ? 0 : 2;
+      const displayText = converted.toLocaleString('en-US', { minimumFractionDigits: displayDecimals, maximumFractionDigits: displayDecimals });
+      return { sourceCurrency: 'CNY', sourceAmount, targetCurrency: target.code, targetSymbol: target.symbol, convertedAmount: converted, displayAmount: `${target.symbol}${displayText}`, exchangeRate: target.rate, available: true, rateSource: '前端配置', rateUpdatedAt: '当前配置' };
     }
     function invalidateProductOutputs() {
       if (projectState.path && projectState.path !== 'creative-generation') return;
@@ -3872,7 +3880,7 @@
       // 只有拿到完整字段才用后端结果，否则退回本地计算，避免界面出现 undefined
         const currency = data.currency?.displayAmount && data.currency?.exchangeRate ? data.currency : currencySnapshot();
        const currencyEl = document.getElementById('assetCurrency');
-      if (currencyEl) currencyEl.innerHTML = currency.available ? `<span>人民币售价：<strong>¥${currency.sourceAmount}</strong></span><span>广告展示价格：<strong>${currency.displayAmount}</strong></span><span>汇率：1 CNY ≈ ${currency.exchangeRate} ${currency.targetCurrency} · ${currency.rateUpdatedAt}</span>` : '<span>当前未生成当地货币价格，请确认人民币售价和汇率配置。</span>';
+      if (currencyEl) currencyEl.innerHTML = currency.available ? `<span>人民币售价：<strong>¥${currency.sourceAmount}</strong></span><span>广告展示价格：<strong>${currency.displayAmount}</strong> ${currency.targetCurrency}</span><span>汇率：1 CNY ≈ ${currency.exchangeRate} ${currency.targetCurrency} · ${currency.rateUpdatedAt}</span>` : '<span>当前未生成当地货币价格，请确认人民币售价和汇率配置。</span>';
        if (options.promptOnly) renderPromptTranslations(schemes); else { const translations = document.getElementById('assetTranslationPanel'); if (translations) translations.replaceChildren(); }
        const preview = document.getElementById('assetGeneratedPreview');
        if (preview) {
