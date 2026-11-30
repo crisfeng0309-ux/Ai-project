@@ -1712,6 +1712,23 @@
       }
       return { tag: '基本正常', headline: '链路和数据都还算健康，可以小步加量', evidence: [`点击率 ${ctr === null ? '无法计算' : pct(ctr)}，转化率 ${cvr === null ? '无法计算' : pct(cvr)}`, costRatio === null ? '缺少销售额，成本结构暂时算不出来' : `每单广告费约占客单价 ${(costRatio * 100).toFixed(0)}%`], focus: [{ metric: '预算', action: '每次加 20%，加完盯住每单成本' }, { metric: '素材变体', action: '按现在最好的角度再做 2 个' }], experiment: '预算 +20% 跑 3 天，看每单成本是否稳定。', caveat };
     }
+    // 把「先说结论（AI）」「结论与建议（规则）」「该往哪改（规则）」三块合成一个板块：
+    // 只留一个标题，下面按 说明 → 依据 → 待办 → 本周测试 的顺序展开，避免同一件事说三遍。
+    function renderConclusionAndAdvice(data, aiHeadline = '') {
+      const metrics = data.metrics || {};
+      const plain = buildPlainConclusion(metrics);
+      const plan = buildImprovementPlan(metrics, data.context || {});
+      const headline = String(aiHeadline || '').trim() || plain.title;
+      const evidence = plan?.evidence?.length
+        ? `<ul class="data-review-list">${plan.evidence.map(text => `<li>${escapeDataHtml(text)}</li>`).join('')}</ul>`
+        : '';
+      const todos = (plain.todos || []).length ? `<ol class="conclusion-todos">${plain.todos.map(todo => `<li>${escapeDataHtml(todo)}</li>`).join('')}</ol>` : '';
+      const experiment = plan?.experiment
+        ? `<div class="improve-expt"><strong>这周就能做的一次测试</strong><span>${escapeDataHtml(plan.experiment)}</span></div>`
+        : '';
+      const caveat = plan?.caveat ? `<div class="data-hint">${escapeDataHtml(plan.caveat)}</div>` : '';
+      return `<div class="data-conclusion${plain.warn ? ' is-warn' : ''}"><div class="conclusion-title">${escapeDataHtml(headline)}</div><div class="conclusion-detail">${escapeDataHtml(plan?.headline ? `${plain.detail} ${plan.headline}。` : plain.detail)}</div>${evidence}${todos}${experiment}${caveat}</div>`;
+    }
     function renderImprovementPlan(data) {
       const plan = buildImprovementPlan(data.metrics, data.context || {});
       if (!plan) return '';
@@ -1756,7 +1773,7 @@
       ].filter(Boolean).join(' · ');
       const spendLabel = `${data.metrics?.spendCurrency || 'CNY'}${data.metrics?.revenueCurrency && data.metrics.revenueCurrency !== data.metrics?.spendCurrency ? ` / 销售额 ${data.metrics.revenueCurrency}` : ''}`;
       // 分析顺序：结论 → 数字 → 图 → 展开 → 依据说明
-      return `<div class="data-entry-panel"><div class="notice"><strong>数据分析</strong>下面用大白话把你这份数据过一遍：先给结论，再说依据，最后说下一步。所有结论只依据你上传的这张表。</div>${headline ? `<div class="analysis-label" style="margin-top:20px">先说结论</div>${headline}` : ''}<div class="analysis-label" style="margin-top:20px">你的核心数字</div>${dataMetricCards(data.metrics)}<div class="analysis-label" style="margin-top:22px">结论与建议</div>${renderPlainConclusion(data.metrics)}${renderDataCharts(data.metrics)}${renderImprovementPlan(data)}${review.analysis.length ? `<div class="analysis-label" style="margin-top:22px">展开讲讲</div><div class="data-chart-card">${review.analysis.map(section => `<div class="analysis-block">${section.title ? `<div class="ab-title">${escapeDataHtml(section.title)}</div>` : ''}<p class="ab-text">${escapeDataHtml(section.detail)}</p></div>`).join('')}</div>` : ''}${review.limitations.length ? `<div class="data-hint" style="margin-top:14px">这份表没覆盖到：${escapeDataHtml(review.limitations.join('；'))}</div>` : ''}<div class="data-hint" style="margin-top:18px">以上内容基于：${escapeDataHtml(footprint)}。花费币种 ${escapeDataHtml(spendLabel)}。</div><div class="data-primary-actions"><button type="button" class="ghost-btn" id="dataBackToSummary">返回数据汇总</button><button type="button" class="primary-btn" id="completeDataReview">保存结果，完成项目 →</button></div></div>`;
+      return `<div class="data-entry-panel"><div class="notice"><strong>数据分析</strong>下面用大白话把你这份数据过一遍：先给结论，再说依据，最后说下一步。所有结论只依据你上传的这张表。</div><div class="analysis-label" style="margin-top:20px">结论与建议</div>${renderConclusionAndAdvice(data, review.headline)}<div class="analysis-label" style="margin-top:22px">你的核心数字</div>${dataMetricCards(data.metrics)}${renderDataCharts(data.metrics)}${review.analysis.length ? `<div class="analysis-label" style="margin-top:22px">展开讲讲</div><div class="data-chart-card">${review.analysis.map(section => `<div class="analysis-block">${section.title ? `<div class="ab-title">${escapeDataHtml(section.title)}</div>` : ''}<p class="ab-text">${escapeDataHtml(section.detail)}</p></div>`).join('')}</div>` : ''}${review.limitations.length ? `<div class="data-hint" style="margin-top:14px">这份表没覆盖到：${escapeDataHtml(review.limitations.join('；'))}</div>` : ''}<div class="data-hint" style="margin-top:18px">以上内容基于：${escapeDataHtml(footprint)}。花费币种 ${escapeDataHtml(spendLabel)}。</div><div class="data-primary-actions"><button type="button" class="ghost-btn" id="dataBackToSummary">返回数据汇总</button><button type="button" class="primary-btn" id="completeDataReview">保存结果，完成项目 →</button></div></div>`;
     }
     const dataGlossaryFields = [
       ['CSV', '一种纯文本表格文件。在 Excel 里用「另存为 → CSV」就能得到，广告后台导出的表通常就是这种格式，识别最稳。'],
