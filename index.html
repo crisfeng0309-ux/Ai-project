@@ -447,6 +447,13 @@
     .data-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start; }
     .data-field-grid .field label { font-size: 11px; }
     /* 参考汇率徽标：比一整段灰字更好扫读 */
+    /* 结论卡片的小节标签：标题 + 一条细线，把「依据 / 建议动作 / 本周测试」分开 */
+    .conclusion-sub { display: flex; align-items: center; gap: 10px; margin: 15px 0 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; color: #9aa1aa; }
+    .conclusion-sub span { flex: none; }
+    .conclusion-sub::after { content: ""; flex: 1; height: 1px; background: #eceef2; }
+    .conclusion-expt { padding: 10px 13px; border-radius: 9px; border: 1px solid #e6ebf3; background: #f7f9fc; font-size: 12.5px; line-height: 1.72; color: #3a414a; }
+    .data-conclusion .data-review-list { margin: 0; }
+    .data-conclusion .conclusion-todos { margin: 0; }
     .data-fx-badge { display: inline-block; margin-right: 7px; padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #145fcb; font-size: 10px; font-weight: 700; letter-spacing: .02em; }
     .data-summary-table { overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; }
     .data-summary-table .data-table { min-width: 720px; }
@@ -1727,7 +1734,15 @@
         ? `<div class="improve-expt"><strong>这周就能做的一次测试</strong><span>${escapeDataHtml(plan.experiment)}</span></div>`
         : '';
       const caveat = plan?.caveat ? `<div class="data-hint">${escapeDataHtml(plan.caveat)}</div>` : '';
-      return `<div class="data-conclusion${plain.warn ? ' is-warn' : ''}"><div class="conclusion-title">${escapeDataHtml(headline)}</div><div class="conclusion-detail">${escapeDataHtml(plan?.headline ? `${plain.detail} ${plan.headline}。` : plain.detail)}</div>${evidence}${todos}${experiment}${caveat}</div>`;
+      const block = (label, body) => body ? `<div class="conclusion-sub"><span>${label}</span></div>${body}` : '';
+      return `<div class="data-conclusion${plain.warn ? ' is-warn' : ''}">`
+        + `<div class="conclusion-title">${escapeDataHtml(headline)}</div>`
+        + `<div class="conclusion-detail">${escapeDataHtml(plan?.headline ? `${plain.detail} ${plan.headline}。` : plain.detail)}</div>`
+        + block('依据', evidence)
+        + block('建议动作', todos)
+        + block('本周测试', experiment ? `<div class="conclusion-expt">${escapeDataHtml(plan.experiment)}</div>` : '')
+        + (caveat || '')
+        + '</div>';
     }
     function renderImprovementPlan(data) {
       const plan = buildImprovementPlan(data.metrics, data.context || {});
@@ -1918,7 +1933,23 @@
       renderDataView();
       try {
         const plan = buildImprovementPlan(data.metrics, data.context);
-        data.review = await callAI('/api/data-analysis', { projectName: projectState.projectName, market: projectState.market, product: projectState.product, data: { rows: data.rows, metrics: data.metrics, missingFields: data.missingFields, warnings: data.warnings }, context: data.context, improvementPlan: { tag: plan.tag, headline: plan.headline, focus: plan.focus.map(item => `${item.metric}：${item.action}`), experiment: plan.experiment } });
+        // 花费是 CNY、销售额是 THB 时，AI 直接把 34.39 除以 378.25 会得出「占客单价 9%」，
+        // 而真实比例是 42%。这里先把同币种的比例和保本线算好一起传过去，只让它引用。
+        const metricTotal = data.metrics?.total || {};
+        const spendCur = data.metrics?.spendCurrency || 'CNY';
+        const revenueCur = data.metrics?.revenueCurrency || dataRevenueCurrency(data.context || {});
+        const aovNumber = metricTotal.aov === null || metricTotal.aov === undefined ? null : Number(metricTotal.aov);
+        const aovInSpend = aovNumber === null ? null : (revenueCur === spendCur ? aovNumber : convertDataAmount(aovNumber, revenueCur, spendCur));
+        const costRatio = Number(metricTotal.cpa) > 0 && aovInSpend > 0 ? Number(metricTotal.cpa) / aovInSpend : null;
+        const marginPercent = Number(data.context?.margin || 0) || null;
+        const derived = {
+          aovInSpendCurrency: aovInSpend,
+          costRatio,
+          costRatioPercent: costRatio === null ? null : Math.round(costRatio * 1000) / 10,
+          marginPercent,
+          breakEvenRoas: marginPercent ? Math.round((100 / marginPercent) * 100) / 100 : null
+        };
+        data.review = await callAI('/api/data-analysis', { projectName: projectState.projectName, market: projectState.market, product: projectState.product, data: { rows: data.rows, metrics: data.metrics, missingFields: data.missingFields, warnings: data.warnings }, context: data.context, derived, improvementPlan: { tag: plan.tag, headline: plan.headline, focus: plan.focus.map(item => `${item.metric}：${item.action}`), experiment: plan.experiment } });
       } catch (error) { data.review = buildLocalDataReview(data); toast('AI 复盘暂不可用，已先生成程序化数据复盘'); }
       data.updatedAt = new Date().toLocaleString('zh-CN', { hour12: false });
       saveCurrentProject();
