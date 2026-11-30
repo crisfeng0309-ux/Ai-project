@@ -445,7 +445,9 @@
     .data-field-section h3 { margin: 0 0 6px; font-size: 13px; }
     .data-field-section > p { margin: 0 0 12px; color: var(--muted); font-size: 11px; line-height: 1.6; }
     .data-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
-    .data-field-grid .field label { font-size: 10px; }
+    .data-field-grid .field label { font-size: 11px; }
+    /* 参考汇率徽标：比一整段灰字更好扫读 */
+    .data-fx-badge { display: inline-block; margin-right: 7px; padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #145fcb; font-size: 10px; font-weight: 700; letter-spacing: .02em; }
     .data-summary-table { overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; }
     .data-summary-table .data-table { min-width: 720px; }
     .data-status-list { display: grid; gap: 8px; }
@@ -1421,8 +1423,28 @@
       return { total, byAd, missingFields: [...new Set(missingFields)], available: Object.keys(total).filter(key => total[key] !== null && total[key] !== 0), revenueSource, revenueCurrency, spendCurrency, currencyFactor };
     }
     function formatDataMetric(value, type = 'number', symbol = '¥') { if (value === null || value === undefined || Number.isNaN(value)) return '无法计算'; if (type === 'percent') return `${(value * 100).toFixed(2)}%`; if (type === 'money') return `${symbol}${value.toFixed(2)}`; return Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 }); }
-    const dataCurrencySymbols = { CNY: '¥', THB: '฿', VND: '₫', MYR: 'RM', SGD: 'S$', IDR: 'Rp', PHP: '₱', KHR: '៛', LAK: '₭', MMK: 'K', USD: '$' };
-    const dataCurrencyOptions = [['CNY', '人民币'], ['VND', '越南盾'], ['THB', '泰铢'], ['MYR', '马来西亚林吉特'], ['SGD', '新加坡元'], ['IDR', '印尼盾'], ['PHP', '菲律宾比索'], ['KHR', '柬埔寨瑞尔'], ['LAK', '老挝基普'], ['MMK', '缅甸缅元'], ['USD', '美元']];
+    // 符号表与 19 国市场对齐；PHP/KHR/LAK/MMK 留着兼容历史数据
+    const dataCurrencySymbols = {
+      CNY: '¥', USD: '$', CAD: 'C$', MXN: 'MX$', BRL: 'R$', AUD: 'A$',
+      EUR: '€', GBP: '£', RUB: '₽', SAR: 'ر.س', AED: 'د.إ',
+      JPY: '¥', KRW: '₩', VND: '₫', THB: '฿', IDR: 'Rp', MYR: 'RM', SGD: 'S$',
+      PHP: '₱', KHR: '៛', LAK: '₭', MMK: 'K'
+    };
+    const dataCurrencyLabels = {
+      CNY: '人民币', USD: '美元', CAD: '加拿大元', MXN: '墨西哥比索', BRL: '巴西雷亚尔', AUD: '澳元',
+      EUR: '欧元', GBP: '英镑', RUB: '俄罗斯卢布', SAR: '沙特里亚尔', AED: '阿联酋迪拉姆',
+      JPY: '日元', KRW: '韩元', VND: '越南盾', THB: '泰铢', IDR: '印尼盾', MYR: '马来西亚林吉特', SGD: '新加坡元',
+      PHP: '菲律宾比索', KHR: '柬埔寨瑞尔', LAK: '老挝基普', MMK: '缅甸缅元'
+    };
+    // 下拉按区域分组：原来是一条 11 行的长列表，还混着已下线的市场
+    const dataCurrencyGroups = [
+      ['常用', ['CNY', 'USD']],
+      ['东亚', ['JPY', 'KRW']],
+      ['东南亚', ['THB', 'VND', 'IDR', 'MYR', 'SGD']],
+      ['欧洲 / 中东 / 其他', ['EUR', 'GBP', 'RUB', 'SAR', 'AED', 'BRL', 'MXN', 'CAD', 'AUD']],
+      ['已下线市场（兼容历史数据）', ['PHP', 'KHR', 'LAK', 'MMK']]
+    ];
+    const dataCurrencyOptions = dataCurrencyGroups.flatMap(([, codes]) => codes.map(code => [code, dataCurrencyLabels[code] || code]));
     // 落地页问题用固定选项而不是自由输入：这样 AI 能拿到明确信号，不用猜用户想说什么
     const dataLandingIssueOptions = [
       ['', '不确定 / 没检查过'],
@@ -1438,14 +1460,28 @@
     }
     // 币种下拉：显示「代码 · 中文名（符号）」，避免用户分不清 VND 和 USD
     function dataCurrencyOptionsHtml(selected, includeAuto = false) {
-      const options = includeAuto ? [['', '跟随目标市场（自动）'], ...dataCurrencyOptions] : dataCurrencyOptions;
-      return options.map(([code, label]) => {
-        const text = code ? `${code} · ${label}（${dataCurrencySymbols[code] || ''}）` : label;
-        return `<option value="${code}" ${String(selected || '') === code ? 'selected' : ''}>${text}</option>`;
+      const current = String(selected || '');
+      const optionText = (code, label) => `${code} · ${label}（${dataCurrencySymbols[code] || ''}）`;
+      // 自动项直接写出会被解析成哪个币种，用户不用猜
+      const autoCode = dataRevenueCurrency({ market: projectState.market });
+      const autoLabel = `跟随目标市场 · ${dataCurrencyLabels[autoCode] || autoCode} ${autoCode}`;
+      const head = includeAuto ? `<option value="" ${current === '' ? 'selected' : ''}>${autoLabel}</option>` : '';
+      const groups = dataCurrencyGroups.map(([group, codes]) => {
+        const opts = codes.map(code => `<option value="${code}" ${current === code ? 'selected' : ''}>${optionText(code, dataCurrencyLabels[code] || code)}</option>`).join('');
+        return `<optgroup label="${group}">${opts}</optgroup>`;
       }).join('');
+      return head + groups;
     }
     // 内置参考汇率：1 人民币 = X 目标货币。静态表，非实时汇率。
-    const dataCnyRates = { CNY: 1, THB: 4.65, VND: 3500, MYR: 0.66, SGD: 0.19, IDR: 2200, PHP: 8.1, KHR: 580, LAK: 3200, MMK: 470, USD: 0.139 };
+    // 与 clientCurrencyInfo 用同一份参考汇率，避免创意侧和数据分析侧算出两个数
+    const dataCnyRates = {
+      CNY: 1, USD: 0.14, CAD: 0.19, MXN: 2.5, BRL: 0.77, AUD: 0.21,
+      EUR: 0.128, GBP: 0.109, RUB: 12.5, SAR: 0.525, AED: 0.513,
+      JPY: 21, KRW: 190, VND: 3500, THB: 4.65, IDR: 2200, MYR: 0.66, SGD: 0.19,
+      PHP: 8.1, KHR: 580, LAK: 3200, MMK: 470
+    };
+    // 这些货币日常不带小数位，显示 ¥147,000 而不是 ¥147,000.00
+    const dataZeroDecimalCurrencies = new Set(['JPY', 'KRW', 'VND', 'IDR', 'KHR', 'LAK', 'MMK']);
     // 广告花费币种：默认人民币（国内卖家习惯用人民币看花费）。
     function dataSpendCurrency(context = projectState.dataAnalysis?.context || {}) {
       const explicit = String(context.spendCurrency || '').trim().toUpperCase();
@@ -1460,7 +1496,9 @@
     }
     function formatMoney(value, currency, fallback = '无法计算') {
       if (value === null || value === undefined || Number.isNaN(value)) return fallback;
-      return `${dataCurrencySymbols[currency] || '¥'}${Number(value).toFixed(2)}`;
+      const digits = dataZeroDecimalCurrencies.has(currency) ? 0 : 2;
+      const text = Number(value).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      return `${dataCurrencySymbols[currency] || '¥'}${text}`;
     }
     // 销售额币种：优先用用户在补充信息里填的，其次跟随目标市场，最后回落人民币。
     function dataRevenueCurrency(context = projectState.dataAnalysis?.context || {}) {
@@ -1471,7 +1509,7 @@
     }
     function formatRevenue(value) {
       if (value === null || value === undefined || Number.isNaN(value)) return '待补充';
-      return formatDataMetric(value, 'money', dataCurrencySymbols[dataRevenueCurrency()] || '¥');
+      return formatMoney(value, dataRevenueCurrency(), '待补充');
     }
     function revenueSourceLabel(source) {
       if (source === 'provided') return '来自数据表';
@@ -1541,7 +1579,7 @@
         [formatMoney(total.aov, revenueCurrency, '待补充'), '平均客单价', pending(total.aov) ? '缺少销售额或购买次数' : `一单平均卖 ${revenueSymbol}${Number(total.aov).toFixed(2)}`]
       ];
       const note = mismatched && canConvert
-        ? `<div class="data-hint" style="margin-top:10px">广告花费是 ${spendCurrency}、销售额是 ${revenueCurrency}。ROAS 已按内置参考汇率换算后计算：1 ${spendCurrency} ≈ ${Number(factor).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${revenueCurrency}（静态参考汇率，非实时）。</div>`
+        ? `<div class="data-hint" style="margin-top:10px"><span class="data-fx-badge">参考汇率</span>广告花费 ${spendCurrency}、销售额 ${revenueCurrency}，1 ${spendCurrency} ≈ ${Number(factor).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${revenueCurrency}（静态汇率，非实时）。</div>`
         : mismatched && !canConvert
           ? `<div class="data-hint" style="margin-top:10px">广告花费（${spendCurrency}）与销售额（${revenueCurrency}）币种不同，且内置汇率表里没有这一对，所以 ROAS 直接显示「待补充」而不是硬算一个错数。把两列换成同一币种即可计算。</div>`
           : '';
