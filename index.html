@@ -1262,6 +1262,14 @@
     const dataRequiredFields = ['adName', 'impressions', 'clicks', 'spend', 'purchases', 'revenue'];
     const dataStepLabels = { upload: '上传数据', summary: '数据汇总', review: '数据分析', complete: '项目完成' };
     function dataStepIndex(step = projectState.dataAnalysis?.currentStep) { return step === 'summary' ? 2 : ['review', 'complete'].includes(step) ? 3 : 1; }
+    // currentStep 记录的是「最远走到哪」（决定解锁与进度），viewStep 才是「现在在看哪一页」。
+    // 返回上一步时只改 viewStep，所以高亮必须用 viewStep，否则会一直停在最后一格。
+    function dataVisibleStep() {
+      const data = projectState.dataAnalysis || {};
+      const visible = String(data.viewStep || '');
+      if (['upload', 'summary', 'review'].includes(visible)) return visible;
+      return dataCurrentStep();
+    }
     function dataCurrentStep() { return projectState.dataAnalysis?.currentStep || (projectState.currentStep === 'summary' ? 'summary' : projectState.currentStep === 'review' ? 'review' : projectState.currentStep === 'complete' ? 'complete' : 'upload'); }
     function dataStepIsUnlocked(step) {
       const current = dataCurrentStep();
@@ -1289,13 +1297,14 @@
       installDataSidebar();
       const nav = document.getElementById('dataPathNav');
       if (!nav) return;
-      const current = dataCurrentStep();
+      const current = dataVisibleStep();
       const progress = dataStepIndex(current);
       nav.replaceChildren();
       [['upload', '上传数据'], ['summary', '数据汇总'], ['review', '数据分析']].forEach(([step, label], index) => {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = `data-nav-item ${index + 1 < progress ? 'done' : index + 1 === progress ? 'current' : 'locked'}`;
+        // 已走过的步骤、还是没解锁的步骤，都要能看出来；但「当前」只看正在看的这一页
+        button.className = `data-nav-item ${index + 1 === progress ? 'current' : dataStepIsUnlocked(step) ? 'done' : 'locked'}`;
         button.textContent = `${index + 1}  ${label}`;
         button.addEventListener('click', () => {
           if (!dataStepIsUnlocked(step)) { toast('请先完成当前步骤'); return; }
@@ -1309,7 +1318,7 @@
       if (!wrap) return;
       let progress = document.getElementById('dataProgress');
       if (!progress) { progress = document.createElement('div'); progress.id = 'dataProgress'; progress.className = 'data-progress'; wrap.appendChild(progress); }
-      const current = dataCurrentStep();
+      const current = dataVisibleStep();
       const index = dataStepIndex(current);
       const labels = ['上传数据', '数据汇总', '数据分析'];
       progress.innerHTML = `<div class="data-progress-head">${labels.map((label, position) => `<span class="${position + 1 === index ? 'current' : ''}">${position + 1} ${label}</span>`).join('')}</div><div class="data-progress-track"><div class="data-progress-fill" style="width:${index * 33.3333}%"></div></div><div class="data-progress-status"><span>${labels[index - 1]} · ${current === 'complete' ? '已完成' : '当前步骤'}</span><strong>${index} / 3</strong></div>`;
